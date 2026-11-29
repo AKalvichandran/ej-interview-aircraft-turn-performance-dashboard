@@ -4,14 +4,16 @@ import com.easyjet.turnperformance.api.dto.AirportDetailPerformanceResponse;
 import com.easyjet.turnperformance.api.dto.DailyPerformanceDto;
 import com.easyjet.turnperformance.api.dto.OperationDto;
 import com.easyjet.turnperformance.api.dto.TurnDto;
+import com.easyjet.turnperformance.api.error.ApiErrorResponse;
 import com.easyjet.turnperformance.api.exception.GlobalExceptionHandler;
+import com.easyjet.turnperformance.api.exception.InvalidDateRangeException;
 import com.easyjet.turnperformance.api.exception.UnknownAirportException;
 import com.easyjet.turnperformance.service.SlaService;
 import com.easyjet.turnperformance.service.TurnQueryService;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -20,6 +22,7 @@ import java.time.LocalDate;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -32,7 +35,7 @@ class AirportDetailPerformanceControllerTest {
     private MockMvc mockMvc;
 
     @Autowired
-    private ObjectMapper objectMapper;
+    private JsonMapper objectMapper;
 
     @MockitoBean
     private SlaService slaService;
@@ -90,9 +93,59 @@ class AirportDetailPerformanceControllerTest {
                 LocalDate.parse("2026-08-09")))
                 .thenThrow(new UnknownAirportException("Unknown airport code: XXX"));
 
-        mockMvc.perform(get("/api/airports/XXX/performance")
+        String body = mockMvc.perform(get("/api/airports/XXX/performance")
                         .param("from", "2026-08-03")
                         .param("to", "2026-08-09"))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isNotFound())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        ApiErrorResponse error = objectMapper.readValue(body, ApiErrorResponse.class);
+        assertEquals(404, error.status());
+        assertEquals("/api/airports/XXX/performance", error.path());
+        assertTrue(error.message().contains("XXX"));
+    }
+
+    @Test
+    void getAirportDetailPerformanceReturnsBadRequestForInvalidDate() throws Exception {
+        String body = mockMvc.perform(get("/api/airports/LGW/performance")
+                        .param("from", "bad")
+                        .param("to", "2026-08-09"))
+                .andExpect(status().isBadRequest())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        ApiErrorResponse error = objectMapper.readValue(body, ApiErrorResponse.class);
+        assertEquals(400, error.status());
+        assertTrue(error.message().contains("from"));
+    }
+
+    @Test
+    void getAirportDetailPerformanceReturnsBadRequestWhenFromMissing() throws Exception {
+        mockMvc.perform(get("/api/airports/LGW/performance").param("to", "2026-08-09"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void getAirportDetailPerformanceReturnsBadRequestWhenFromIsAfterTo() throws Exception {
+        when(turnQueryService.getAirportDetailPerformance(
+                "LGW",
+                LocalDate.parse("2026-08-09"),
+                LocalDate.parse("2026-08-03")))
+                .thenThrow(new InvalidDateRangeException("'from' must be on or before 'to'"));
+
+        String body = mockMvc.perform(get("/api/airports/LGW/performance")
+                        .param("from", "2026-08-09")
+                        .param("to", "2026-08-03"))
+                .andExpect(status().isBadRequest())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        ApiErrorResponse error = objectMapper.readValue(body, ApiErrorResponse.class);
+        assertEquals(400, error.status());
+        assertEquals("/api/airports/LGW/performance", error.path());
     }
 }

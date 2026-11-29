@@ -1,306 +1,183 @@
 # Technical Design
 
-Java + Spring Boot backend for aircraft turn performance.
-
-This document reflects the current backend structure. Source code should follow this design.
+Java 21 + Spring Boot 4 backend for aircraft turn performance.
 
 ---
 
-## 1. Design principles
+## Design principles
 
-| Principle | How we apply it |
-|-----------|-----------------|
-| **SRP** (Single Responsibility) | Each class has one reason to change. Controllers do not calculate; parsers do not aggregate; services do not know HTTP status codes. |
-| **DRY** (Don't Repeat Yourself) | Shared calculation and aggregation live in one place. Controllers and DTOs do not reimplement the same math. |
-| **Thin controllers** | HTTP mapping only; delegate to application services. |
-| **Domain = models only** | `domain/` holds POJOs / records / enums. No Spring beans or business orchestration there. |
-| **Fail clearly** | Domain/API errors mapped once via a **global exception handler**. |
-| **Max 4 method params** | Methods take at most four parameters. Prefer a small value type (e.g. `DateRange`) when inputs grow. |
-| **Max 4 service dependencies** | **Service** classes inject at most four collaborators. Does **not** apply to domain models or DTOs. |
+| Principle | Practice |
+|-----------|----------|
+| **SRP** | One reason to change per class. Controllers map HTTP only; services hold logic; parsers only parse. |
+| **DRY** | Shared calculation lives in one place (`TurnCalculator`, `PerformanceAggregator`). No copied KPI math. |
+| **Interfaces where useful** | Introduce an interface when there are (or will be) multiple implementations, or when tests need a clear seam. Prefer a concrete class when there is only one implementation and no mocking benefit. |
+| **Depend on abstractions at boundaries** | Controllers depend on services; services depend on repositories/parsers — not on file formats or HTTP types. |
+| **Domain = models only** | `domain/` holds POJOs / records / enums. No Spring beans or orchestration. |
+| **Meaningful names** | Name by role (`TurnQueryService`, `DateRangeValidator`), not by layer jargon alone. |
+| **Small surface area** | Max 4 method parameters; max 4 injected dependencies on services. Prefer a small value type when inputs grow. |
+| **Fail clearly** | Throw typed exceptions; map once in `GlobalExceptionHandler`. Controllers stay free of `try/catch` for expected errors. |
+| **Thin controllers** | Bind params, call a service, return DTOs. |
 
 ---
 
-## 2. High-level architecture
+## Architecture
 
 ```text
-┌─────────────────────────────────────────────────────────────┐
-│                     React frontend (given)                  │
-└────────────────────────────┬────────────────────────────────┘
-                             │ HTTP JSON
-                             ▼
-┌─────────────────────────────────────────────────────────────┐
-│  api/                                                       │
-│  AirportController                                          │
-│  exception/GlobalExceptionHandler                           │
-│  dto/ (request/response records)                            │
-└────────────────────────────┬────────────────────────────────┘
-                             │
-                             ▼
-┌─────────────────────────────────────────────────────────────┐
-│  service/                                                   │
-│  SlaService              — expose SLAs                      │
-│  TurnQueryService        — date-range queries + DTO shaping │
-│  PerformanceAggregator   — averages, compliance, daily rolls│
-│  TurnReconstructor       — events → complete Turn           │
-│  TurnCalculator          — minutes between + metSla         │
-└───────────────┬─────────────────────────────┬───────────────┘
-                │                             │
-                ▼                             ▼
-┌───────────────────────────┐   ┌─────────────────────────────┐
-│  domain/ (POJOs only)     │   │  repository/                │
-│  Turn, Operation, Event…  │   │  AirportSlaRepository       │
-│  AirportSla, summaries…   │   │  TurnRepository             │
-└───────────────────────────┘   │  (file-backed, in-memory)   │
-                                └─────────────────────────────┘
+React frontend
+      │ HTTP JSON
+      ▼
+api/  (AirportController, DTOs, GlobalExceptionHandler)
+      ▼
+service/  (query, aggregate, reconstruct, calculate, map to DTOs)
+      ▼
+repository/  (in-memory, loaded from files at startup)
+      ▲
+domain/  (POJOs only)    parser/  (markdown + JSON)
 ```
 
-**In-memory model:** repositories load from `../data/*` at startup, cache in memory, and serve queries. No database for this exercise.
+Data is loaded once at startup into in-memory repositories. No database for this exercise.
 
 ---
 
-## 3. Package layout
+## Package layout
 
 ```text
 com.easyjet.turnperformance
-├── TurnPerformanceApplication
-├── DataInitializer            — startup load into repositories
-├── api
-│   ├── AirportController
-│   ├── dto
-│   │   ├── AirportSlaResponse
-│   │   ├── AirportListPerformanceResponse
-│   │   ├── AirportDetailPerformanceResponse
-│   │   ├── AirportSummaryDto
-│   │   └── DailyPerformanceDto
-│   ├── error
-│   │   └── ApiErrorResponse
-│   └── exception
-│       ├── GlobalExceptionHandler
-│       └── InvalidDateRangeException
-├── service
-│   ├── SlaService
-│   ├── TurnQueryService
-│   ├── PerformanceAggregator
-│   ├── TurnReconstructor
-│   ├── TurnCalculator
-│   └── mapper
-│       ├── AirportSlaMapper
-│       └── PerformanceMapper
-├── domain                     — models only (no service logic)
-│   ├── TurnEvent
-│   ├── EventType
-│   ├── EventState
-│   ├── Operation
-│   ├── Turn
-│   ├── TurnKey
-│   ├── AirportSla
-│   ├── AirportPerformanceSummary
-│   └── DailyPerformanceSummary
-├── repository
-│   ├── AirportSlaRepository
-│   └── TurnRepository
-├── parser
-│   ├── SlaMarkdownParser
-│   └── TurnEventJsonParser
-├── validation
-│   └── DateRangeValidator
-└── config
-    ├── CorsConfig
-    ├── DataPathProperties
-    └── OpenApiConfig
+├── api/          controller, DTOs, errors, exception handler
+├── service/      business logic + mappers
+├── domain/       models only
+├── repository/   in-memory data access
+├── parser/       file → domain
+├── validation/   date-range rules
+└── config/       CORS, data paths, OpenAPI
 ```
 
 ---
 
-## 4. SRP — class responsibilities
+## API
 
-### 4.1 API layer
+Base path: `/api/airports`
 
-| Class | Responsibility | Must not |
-|-------|----------------|----------|
-| `AirportController` | Map HTTP routes; bind path/query params; return DTOs | Parse files, reconstruct turns, compute SLA math |
-| `GlobalExceptionHandler` | Translate exceptions → HTTP status + `ApiErrorResponse` | Contain business rules |
-| DTO records | Stable JSON shape matching `docs/api-contract.md` | Contain domain logic |
+| Method | Path | Notes |
+|--------|------|--------|
+| `GET` | `/slas` | All airport SLA targets |
+| `GET` | `/performance?from=&to=` | Summary per airport (inclusive arrival dates) |
+| `GET` | `/{airportCode}/performance?from=&to=` | One airport + turn/operation detail |
 
-### 4.2 Service layer
+`from` / `to` are required `YYYY-MM-DD`. Empty ranges return `200` with empty collections / zeros.
 
-| Class | Responsibility | Must not |
-|-------|----------------|----------|
-| `SlaService` | Load SLAs and map to DTOs for `GET /slas` | Know HTTP |
-| `TurnQueryService` | Inclusive date-range queries; assemble API responses | Load raw JSON / markdown |
-| `PerformanceAggregator` | Compute `turnCount`, averages, SLA counts, %, `dailyPerformance` | Parse events or talk HTTP |
-| `TurnReconstructor` | Group events into complete `Turn` aggregates | Aggregate network KPIs |
-| `TurnCalculator` | Total minutes, operation durations, `metSla` | Filter by API date range |
-| `AirportSlaMapper` / `PerformanceMapper` | Domain → API DTO mapping | Contain business rules or talk to repositories |
+Errors (`ApiErrorResponse`): invalid dates → `400`; unknown airport → `404`; unexpected → `500`.
 
-### 4.3 Domain layer (POJOs only)
+### Sequence: `GET /api/airports/slas`
 
-| Class | Responsibility | Must not |
-|-------|----------------|----------|
-| `Turn` / `Operation` / `TurnEvent` / `TurnKey` | Domain model | Contain orchestration or Spring wiring |
-| `AirportSla` | Airport SLA target | Depend on Spring Web |
-| `AirportPerformanceSummary` / `DailyPerformanceSummary` | Aggregated performance results | Depend on Spring Web / HTTP |
-| `EventType` / `EventState` | Lifecycle enums | — |
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Controller as AirportController
+    participant SlaService
+    participant SlaRepo as AirportSlaRepository
+    participant Mapper as AirportSlaMapper
 
-### 4.4 Repository layer
-
-| Class | Responsibility | Must not |
-|-------|----------------|----------|
-| `AirportSlaRepository` | Load SLA file, cache in memory, lookup by code | Reconstruct turns, know HTTP |
-| `TurnRepository` | Parse events via reconstructor; query by inclusive arrival date | Aggregate KPIs or serve REST |
-
-### 4.5 Parser / validation / config
-
-| Class | Responsibility | Must not |
-|-------|----------------|----------|
-| `SlaMarkdownParser` | Markdown table → `AirportSla` list | Own application state or serve HTTP |
-| `TurnEventJsonParser` | `turn-events.json` → `TurnEvent` list | Reconstruct turns or serve HTTP |
-| `DateRangeValidator` | Parse/validate inclusive `from`/`to` | Know repositories or HTTP |
-| `CorsConfig` | Allow frontend origin | — |
-| `DataPathProperties` | Configurable paths to data files | — |
-| `DataInitializer` | Call `repository.load()` at startup | — |
-
----
-
-## 5. DRY — shared logic (do not duplicate)
-
-| Concern | Single owner | Reused by |
-|---------|--------------|-----------|
-| Minutes between two local datetimes | `TurnCalculator` | Turn total + each operation |
-| `metSla` | `TurnCalculator` | All responses that include turns |
-| Average + compliance % + daily buckets | `PerformanceAggregator` | Network endpoint **and** airport detail endpoint |
-| Inclusive date-range validation | `DateRangeValidator` | Both performance endpoints |
-| Inclusive date-range query | `TurnRepository.findByArrivalDateBetween` | Both performance endpoints |
-| Error JSON body shape | `ApiErrorResponse` + `GlobalExceptionHandler` | All error paths |
-
-**Rule:** Network and airport-detail summaries share aggregation via `PerformanceAggregator` — map once to DTOs; do not copy-paste KPI math.
-
----
-
-## 6. API resources (controller contract)
-
-`AirportController` — `@RequestMapping("/api/airports")`
-
-| Method | Path | Service call | Status |
-|--------|------|--------------|--------|
-| `GET` | `/slas` | `SlaService.getAllAirportSlas()` | Implemented |
-| `GET` | `/performance` | `TurnQueryService.getAirportListPerformance(from, to)` | Implemented |
-| `GET` | `/{airportCode}/performance` | `TurnQueryService.getAirportDetailPerformance(code, from, to)` | Implemented |
-
-Date range rules:
-
-- `from` and `to` required, `YYYY-MM-DD`
-- Inclusive on both ends
-- Filter on turn arrival local date
-- Valid range with no turns → HTTP `200` with empty collections / zeros
-
----
-
-## 7. Global exception handler
-
-`@RestControllerAdvice` in `api.exception.GlobalExceptionHandler`
-
-| Exception | HTTP | When |
-|-----------|------|------|
-| `InvalidDateRangeException` | 400 | Malformed `from`/`to`, or `from` > `to` |
-| `MissingServletRequestParameterException` | 400 | Missing required `from`/`to` |
-| `UnknownAirportException` | 404 | `airportCode` not in known SLA set |
-| `Exception` (fallback) | 500 | Unexpected failures |
-
-Error body:
-
-```json
-{
-  "status": 400,
-  "error": "Bad Request",
-  "message": "Query parameter 'from' must be a date in YYYY-MM-DD format",
-  "path": "/api/airports/performance"
-}
+    Client->>Controller: GET /api/airports/slas
+    Controller->>SlaService: getAllAirportSlas()
+    SlaService->>SlaRepo: getAllAirportSlas()
+    SlaRepo-->>SlaService: List AirportSla
+    SlaService->>Mapper: toResponseList(slas)
+    Mapper-->>SlaService: List AirportSlaResponse
+    SlaService-->>Controller: responses
+    Controller-->>Client: 200 JSON
 ```
 
-Services throw domain/API exceptions; only the handler maps them to status codes. Controllers stay free of `try/catch` for expected errors.
+### Sequence: `GET /api/airports/performance`
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Controller as AirportController
+    participant Query as TurnQueryService
+    participant Validator as DateRangeValidator
+    participant TurnRepo as TurnRepository
+    participant Aggregator as PerformanceAggregator
+    participant Mapper as PerformanceMapper
+
+    Client->>Controller: GET /performance?from&to
+    Controller->>Query: getAirportListPerformance(from, to)
+    Query->>Validator: validateInclusiveRange(from, to)
+    Validator-->>Query: ok
+    Query->>TurnRepo: findByArrivalDateBetween(from, to)
+    TurnRepo-->>Query: List Turn
+    Query->>Aggregator: summarizeByAirport(turns)
+    Aggregator-->>Query: List AirportPerformanceSummary
+    Query->>Mapper: toAirportListPerformanceResponse(...)
+    Mapper-->>Query: AirportListPerformanceResponse
+    Query-->>Controller: response
+    Controller-->>Client: 200 JSON
+```
+
+### Sequence: `GET /api/airports/{airportCode}/performance`
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Controller as AirportController
+    participant Query as TurnQueryService
+    participant Validator as DateRangeValidator
+    participant TurnRepo as TurnRepository
+    participant Aggregator as PerformanceAggregator
+    participant Mapper as PerformanceMapper
+
+    Client->>Controller: GET /{code}/performance?from&to
+    Controller->>Query: getAirportDetailPerformance(code, from, to)
+    Query->>Validator: validateInclusiveRange(from, to)
+    Validator-->>Query: ok
+    Query->>TurnRepo: isKnownAirport(code)
+    alt unknown airport
+        TurnRepo-->>Query: false
+        Query-->>Controller: UnknownAirportException
+        Controller-->>Client: 404
+    else known airport
+        TurnRepo-->>Query: true
+        Query->>TurnRepo: findByAirportCodeAndArrivalDateBetween(...)
+        TurnRepo-->>Query: List Turn
+        Query->>Aggregator: summarizeAirport(code, turns)
+        Aggregator-->>Query: AirportPerformanceSummary
+        Query->>Mapper: toAirportDetailPerformanceResponse(...)
+        Mapper-->>Query: AirportDetailPerformanceResponse
+        Query-->>Controller: response
+        Controller-->>Client: 200 JSON
+    end
+```
 
 ---
 
-## 8. Domain flow
+## Domain flow
 
 ```text
-Startup (DataInitializer)
-  AirportSlaRepository.load()  → parse markdown, cache SLAs
-  TurnRepository.load()        → parse events, reconstruct turns, cache
+Startup
+  load SLAs + events → reconstruct complete turns → cache
 
-Request (airports performance)
-  DateRangeValidator validates from/to
-  TurnRepository.findByArrivalDateBetween(from, to)
-  PerformanceAggregator.summarizeByAirport(turns)
-  TurnQueryService maps summaries → AirportListPerformanceResponse
+Performance request
+  validate date range → query turns → aggregate KPIs → map to DTOs
 ```
 
-### Incomplete turns
-
-- A turn is included only if it has completed `aircraftArrival` **and** completed `aircraftDeparture`.
-- Operations missing STARTED or COMPLETED are omitted from that turn’s `operations` list.
+A turn is included only when both completed `aircraftArrival` and completed `aircraftDeparture` exist. Incomplete operations are omitted from that turn.
 
 ---
 
-## 9. Configuration
+## Testing
 
-`application.properties`:
+| Layer | Focus |
+|-------|--------|
+| Unit | Calculator, reconstructor, aggregator, mapper, validator, query service |
+| API | MockMvc — status codes and DTO shape |
+| Integration | Full stack with fixture files |
 
-```properties
-server.port=8080
-spring.application.name=turn-performance
-app.data.events-path=../data/turn-events.json
-app.data.slas-path=../data/airport-slas.md
-```
-
-CORS: allow `http://localhost:5173` (and optionally `http://localhost:4173`).
+Put calculation assertions in unit tests, not only in controllers.
 
 ---
 
-## 10. Testing strategy
+## Non-goals
 
-| Layer | What to test | Example |
-|-------|--------------|---------|
-| Service (reconstructor) | Events → turn minutes / `metSla` / operations | Fixture of one turn’s events |
-| Aggregator | Averages, %, daily grouping | Small in-memory turn list |
-| Repository | File load + find methods | `AirportSlaRepository` against fixture markdown |
-| Service (query) | Inclusive range orchestration | `TurnQueryService` with stubs/fixtures |
-| Validation | Bad / inverted dates | `DateRangeValidator` |
-| API | Status codes + DTO body | MockMvc integration tests |
-
-Do **not** put calculation assertions only in controller tests.
-
----
-
-## 11. Implementation status
-
-1. Domain models — done  
-2. `TurnCalculator` + `TurnReconstructor` — done  
-3. Repositories + `DataInitializer` — done  
-4. `PerformanceAggregator` + `SlaService` + network `TurnQueryService` — done  
-5. SLA + network DTOs / controller wiring — done  
-6. `GlobalExceptionHandler` + date validation — done  
-7. CORS — done  
-8. Airport-detail endpoint (`/{airportCode}/performance`) — done
-
----
-
-## 12. Explicit non-goals
-
-- No JPA / database  
-- No security layer  
-- No OpenAPI generation required  
-- No changes to the supplied frontend  
-
----
-
-## 13. Traceability
-
-| Area | Owner |
-|------|-------|
-| SLA endpoint | `SlaService` + `AirportSlaRepository` |
-| Network / airport performance | `TurnQueryService` + `PerformanceAggregator` + `TurnRepository` |
-| Turn + operation durations | `TurnReconstructor` + `TurnCalculator` |
-| HTTP errors | `GlobalExceptionHandler` |
-| CORS / port | `config` + `application.properties` |
+- No JPA / database
+- No security layer
+- No changes to the supplied frontend

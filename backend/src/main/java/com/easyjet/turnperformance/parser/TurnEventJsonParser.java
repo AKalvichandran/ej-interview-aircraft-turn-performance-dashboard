@@ -1,11 +1,9 @@
 package com.easyjet.turnperformance.parser;
 
 import com.easyjet.turnperformance.domain.TurnEvent;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 
-import java.io.IOException;
 import java.util.List;
 
 /**
@@ -13,12 +11,12 @@ import java.util.List;
  */
 public class TurnEventJsonParser {
 
-    private final ObjectMapper objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
+    private final JsonMapper jsonMapper = JsonMapper.builder().build();
 
     public List<TurnEvent> parse(String json) {
         try {
-            return objectMapper.readValue(json, new TypeReference<List<TurnEvent>>() {});
-        } catch (IOException ex) {
+            return jsonMapper.readValue(json, new TypeReference<List<TurnEvent>>() {});
+        } catch (RuntimeException ex) {
             throw new IllegalStateException("Failed to parse turn events JSON", ex);
         }
     }

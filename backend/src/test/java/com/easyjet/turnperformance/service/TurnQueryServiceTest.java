@@ -169,5 +169,19 @@ class TurnQueryServiceTest {
                         "XXX",
                         LocalDate.parse("2026-08-03"),
                         LocalDate.parse("2026-08-09")));
+
+        verifyNoInteractions(performanceAggregator);
+    }
+
+    @Test
+    void getAirportDetailPerformanceRejectsInvertedDateRange() {
+        assertThrows(
+                InvalidDateRangeException.class,
+                () -> turnQueryService.getAirportDetailPerformance(
+                        "LGW",
+                        LocalDate.parse("2026-08-09"),
+                        LocalDate.parse("2026-08-03")));
+
+        verifyNoInteractions(turnRepository, performanceAggregator);
     }
 }

@@ -6,10 +6,10 @@ import com.easyjet.turnperformance.api.dto.DailyPerformanceDto;
 import com.easyjet.turnperformance.api.exception.GlobalExceptionHandler;
 import com.easyjet.turnperformance.service.SlaService;
 import com.easyjet.turnperformance.service.TurnQueryService;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -30,7 +30,7 @@ class AirportListPerformanceControllerTest {
     private MockMvc mockMvc;
 
     @Autowired
-    private ObjectMapper objectMapper;
+    private JsonMapper objectMapper;
 
     @MockitoBean
     private SlaService slaService;
