@@ -8,7 +8,9 @@ import org.springframework.stereotype.Service;
 import java.util.List;
 
 /**
- * Exposes airport SLA definitions as API DTOs. Does not know about HTTP.
+ * Provides airport SLA definitions for the API.
+ *
+ * <p>Loads SLAs from the repository and maps them to response DTOs.
  */
 @Service
 public class SlaService {
@@ -21,6 +23,11 @@ public class SlaService {
         this.airportSlaMapper = airportSlaMapper;
     }
 
+    /**
+     * Returns all configured airport SLA targets.
+     *
+     * @return SLA responses for every known airport
+     */
     public List<AirportSlaResponse> getAllAirportSlas() {
         return airportSlaMapper.toResponseList(airportSlaRepository.getAllAirportSlas());
     }

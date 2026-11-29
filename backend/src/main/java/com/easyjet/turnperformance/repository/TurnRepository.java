@@ -3,8 +3,8 @@ package com.easyjet.turnperformance.repository;
 import com.easyjet.turnperformance.config.DataPathProperties;
 import com.easyjet.turnperformance.domain.Turn;
 import com.easyjet.turnperformance.domain.TurnEvent;
-import com.easyjet.turnperformance.service.TurnReconstructor;
 import com.easyjet.turnperformance.parser.TurnEventJsonParser;
+import com.easyjet.turnperformance.service.TurnReconstructor;
 import org.springframework.stereotype.Repository;
 
 import java.io.IOException;
@@ -14,7 +14,10 @@ import java.time.LocalDate;
 import java.util.List;
 
 /**
- * File-backed repository of reconstructed aircraft turns.
+ * File-backed in-memory store for reconstructed aircraft turns.
+ *
+ * <p>Loads events from JSON at startup, reconstructs turns with SLA targets,
+ * and serves date/airport queries from memory.
  */
 @Repository
 public class TurnRepository {
@@ -35,12 +38,13 @@ public class TurnRepository {
         this.turnReconstructor = turnReconstructor;
     }
 
+    /**
+     * Loads turn events from the configured JSON file and reconstructs turns in memory.
+     */
     public synchronized void load() {
         Path path = Path.of(dataPathProperties.getEventsPath()).toAbsolutePath().normalize();
         try {
-            // 1) Read raw events from JSON
             List<TurnEvent> events = parser.parse(Files.readString(path));
-            // 2) Build turns and attach each airport's SLA target
             this.turns = turnReconstructor.reconstruct(
                     events,
                     airportSlaRepository.getSlasByAirportCode());
@@ -49,12 +53,52 @@ public class TurnRepository {
         }
     }
 
+    /**
+     * Finds turns whose arrival date falls in the inclusive range.
+     *
+     * @param from inclusive start date
+     * @param to   inclusive end date
+     * @return matching turns
+     */
     public List<Turn> findByArrivalDateBetween(LocalDate from, LocalDate to) {
         return turns.stream()
                 .filter(turn -> isArrivalWithinRange(turn, from, to))
                 .toList();
     }
 
+    /**
+     * Finds turns for one airport whose arrival date falls in the inclusive range.
+     *
+     * @param airportCode airport IATA code
+     * @param from        inclusive start date
+     * @param to          inclusive end date
+     * @return matching turns for that airport
+     */
+    public List<Turn> findByAirportCodeAndArrivalDateBetween(
+            String airportCode,
+            LocalDate from,
+            LocalDate to) {
+        return turns.stream()
+                .filter(turn -> turn.airportCode().equals(airportCode))
+                .filter(turn -> isArrivalWithinRange(turn, from, to))
+                .toList();
+    }
+
+    /**
+     * Checks whether the airport code exists in the SLA set.
+     *
+     * @param airportCode airport IATA code
+     * @return {@code true} when the airport is known
+     */
+    public boolean isKnownAirport(String airportCode) {
+        return airportSlaRepository.existsByCode(airportCode);
+    }
+
+    /**
+     * Returns all reconstructed turns currently held in memory.
+     *
+     * @return all turns
+     */
     public List<Turn> getAllTurns() {
         return turns;
     }

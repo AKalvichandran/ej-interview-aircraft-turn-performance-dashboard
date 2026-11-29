@@ -1,23 +1,29 @@
 package com.easyjet.turnperformance.service.mapper;
 
+import com.easyjet.turnperformance.api.dto.AirportDetailPerformanceResponse;
 import com.easyjet.turnperformance.api.dto.AirportSummaryDto;
-import com.easyjet.turnperformance.api.dto.AirportsPerformanceResponse;
+import com.easyjet.turnperformance.api.dto.AirportListPerformanceResponse;
 import com.easyjet.turnperformance.api.dto.DailyPerformanceDto;
 import com.easyjet.turnperformance.domain.AirportPerformanceSummary;
 import com.easyjet.turnperformance.domain.DailyPerformanceSummary;
+import com.easyjet.turnperformance.domain.EventType;
+import com.easyjet.turnperformance.domain.Operation;
+import com.easyjet.turnperformance.domain.Turn;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PerformanceMapperTest {
 
     private final PerformanceMapper mapper = new PerformanceMapper();
 
     @Test
-    void toAirportsPerformanceResponseMapsRangeAndSummaries() {
+    void toAirportListPerformanceResponseMapsRangeAndSummaries() {
         AirportPerformanceSummary summary = new AirportPerformanceSummary(
                 "LGW",
                 2,
@@ -27,7 +33,7 @@ class PerformanceMapperTest {
                 50.0,
                 List.of(new DailyPerformanceSummary(LocalDate.parse("2026-08-03"), 2, 40.0, 50.0)));
 
-        AirportsPerformanceResponse response = mapper.toAirportsPerformanceResponse(
+        AirportListPerformanceResponse response = mapper.toAirportListPerformanceResponse(
                 LocalDate.parse("2026-08-03"),
                 LocalDate.parse("2026-08-09"),
                 List.of(summary));
@@ -47,8 +53,8 @@ class PerformanceMapperTest {
     }
 
     @Test
-    void toAirportsPerformanceResponseMapsEmptySummaries() {
-        AirportsPerformanceResponse response = mapper.toAirportsPerformanceResponse(
+    void toAirportListPerformanceResponseMapsEmptySummaries() {
+        AirportListPerformanceResponse response = mapper.toAirportListPerformanceResponse(
                 LocalDate.parse("2026-01-01"),
                 LocalDate.parse("2026-01-02"),
                 List.of());
@@ -56,5 +62,45 @@ class PerformanceMapperTest {
         assertEquals("2026-01-01", response.from());
         assertEquals("2026-01-02", response.to());
         assertEquals(List.of(), response.airports());
+    }
+
+    @Test
+    void toAirportDetailPerformanceResponseMapsSummaryAndTurnDetails() {
+        AirportPerformanceSummary summary = new AirportPerformanceSummary(
+                "LGW",
+                1,
+                34.0,
+                1,
+                0,
+                100.0,
+                List.of(new DailyPerformanceSummary(LocalDate.parse("2026-08-03"), 1, 34.0, 100.0)));
+        Turn turn = new Turn(
+                "EZY8101",
+                "LGW",
+                LocalDateTime.parse("2026-08-03T06:02:00"),
+                LocalDateTime.parse("2026-08-03T06:36:00"),
+                34,
+                40,
+                true,
+                List.of(new Operation(
+                        EventType.AIRCRAFT_UNLOADING,
+                        LocalDateTime.parse("2026-08-03T06:04:00"),
+                        LocalDateTime.parse("2026-08-03T06:10:00"),
+                        6)));
+
+        AirportDetailPerformanceResponse response = mapper.toAirportDetailPerformanceResponse(
+                LocalDate.parse("2026-08-03"),
+                LocalDate.parse("2026-08-09"),
+                summary,
+                List.of(turn));
+
+        assertEquals("LGW", response.airportCode());
+        assertEquals("2026-08-03", response.from());
+        assertEquals("2026-08-09", response.to());
+        assertEquals(1, response.turnCount());
+        assertEquals(34.0, response.averageTurnMinutes());
+        assertTrue(response.turns().get(0).metSla());
+        assertEquals("aircraftUnloading", response.turns().get(0).operations().get(0).eventType());
+        assertEquals(6, response.turns().get(0).operations().get(0).durationMinutes());
     }
 }

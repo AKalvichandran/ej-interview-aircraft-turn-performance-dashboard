@@ -1,7 +1,7 @@
 package com.easyjet.turnperformance.api;
 
 import com.easyjet.turnperformance.api.dto.AirportSummaryDto;
-import com.easyjet.turnperformance.api.dto.AirportsPerformanceResponse;
+import com.easyjet.turnperformance.api.dto.AirportListPerformanceResponse;
 import com.easyjet.turnperformance.api.error.ApiErrorResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -25,7 +25,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "app.data.slas-path=src/test/resources/fixtures/airport-slas.md",
         "app.data.events-path=src/test/resources/fixtures/sample-turn-events.json"
 })
-class AirportsPerformanceIntegrationTest {
+class AirportListPerformanceIntegrationTest {
 
     @Autowired
     private MockMvc mockMvc;
@@ -34,7 +34,7 @@ class AirportsPerformanceIntegrationTest {
     private ObjectMapper objectMapper;
 
     @Test
-    void getAirportsPerformanceReturnsAirportsInRange() throws Exception {
+    void getAirportListPerformanceReturnsAirportsInRange() throws Exception {
         String body = mockMvc.perform(get("/api/airports/performance")
                         .param("from", "2026-08-03")
                         .param("to", "2026-08-04"))
@@ -43,7 +43,7 @@ class AirportsPerformanceIntegrationTest {
                 .getResponse()
                 .getContentAsString();
 
-        AirportsPerformanceResponse actual = objectMapper.readValue(body, AirportsPerformanceResponse.class);
+        AirportListPerformanceResponse actual = objectMapper.readValue(body, AirportListPerformanceResponse.class);
 
         assertEquals("2026-08-03", actual.from());
         assertEquals("2026-08-04", actual.to());
@@ -72,7 +72,7 @@ class AirportsPerformanceIntegrationTest {
     }
 
     @Test
-    void getAirportsPerformanceReturnsSingleDayWhenFromAndToMatch() throws Exception {
+    void getAirportListPerformanceReturnsSingleDayWhenFromAndToMatch() throws Exception {
         String body = mockMvc.perform(get("/api/airports/performance")
                         .param("from", "2026-08-03")
                         .param("to", "2026-08-03"))
@@ -81,7 +81,7 @@ class AirportsPerformanceIntegrationTest {
                 .getResponse()
                 .getContentAsString();
 
-        AirportsPerformanceResponse actual = objectMapper.readValue(body, AirportsPerformanceResponse.class);
+        AirportListPerformanceResponse actual = objectMapper.readValue(body, AirportListPerformanceResponse.class);
 
         assertEquals(1, actual.airports().size());
         assertEquals("LGW", actual.airports().get(0).airportCode());
@@ -89,7 +89,7 @@ class AirportsPerformanceIntegrationTest {
     }
 
     @Test
-    void getAirportsPerformanceReturnsEmptyAirportsForRangeWithNoTurns() throws Exception {
+    void getAirportListPerformanceReturnsEmptyAirportsForRangeWithNoTurns() throws Exception {
         String body = mockMvc.perform(get("/api/airports/performance")
                         .param("from", "2026-01-01")
                         .param("to", "2026-01-02"))
@@ -98,7 +98,7 @@ class AirportsPerformanceIntegrationTest {
                 .getResponse()
                 .getContentAsString();
 
-        AirportsPerformanceResponse actual = objectMapper.readValue(body, AirportsPerformanceResponse.class);
+        AirportListPerformanceResponse actual = objectMapper.readValue(body, AirportListPerformanceResponse.class);
 
         assertEquals("2026-01-01", actual.from());
         assertEquals("2026-01-02", actual.to());
@@ -106,7 +106,7 @@ class AirportsPerformanceIntegrationTest {
     }
 
     @Test
-    void getAirportsPerformanceReturnsBadRequestForInvalidDate() throws Exception {
+    void getAirportListPerformanceReturnsBadRequestForInvalidDate() throws Exception {
         String body = mockMvc.perform(get("/api/airports/performance")
                         .param("from", "bad")
                         .param("to", "2026-08-09"))
@@ -121,7 +121,7 @@ class AirportsPerformanceIntegrationTest {
     }
 
     @Test
-    void getAirportsPerformanceReturnsBadRequestWhenFromIsAfterTo() throws Exception {
+    void getAirportListPerformanceReturnsBadRequestWhenFromIsAfterTo() throws Exception {
         String body = mockMvc.perform(get("/api/airports/performance")
                         .param("from", "2026-08-09")
                         .param("to", "2026-08-03"))

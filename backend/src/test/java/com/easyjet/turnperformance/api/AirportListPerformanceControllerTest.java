@@ -1,10 +1,9 @@
 package com.easyjet.turnperformance.api;
 
+import com.easyjet.turnperformance.api.dto.AirportListPerformanceResponse;
 import com.easyjet.turnperformance.api.dto.AirportSummaryDto;
-import com.easyjet.turnperformance.api.dto.AirportsPerformanceResponse;
 import com.easyjet.turnperformance.api.dto.DailyPerformanceDto;
 import com.easyjet.turnperformance.api.exception.GlobalExceptionHandler;
-import com.easyjet.turnperformance.api.exception.InvalidDateRangeException;
 import com.easyjet.turnperformance.service.SlaService;
 import com.easyjet.turnperformance.service.TurnQueryService;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -15,6 +14,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.time.LocalDate;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -24,7 +24,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(controllers = AirportController.class)
 @Import(GlobalExceptionHandler.class)
-class AirportsPerformanceControllerTest {
+class AirportListPerformanceControllerTest {
 
     @Autowired
     private MockMvc mockMvc;
@@ -39,8 +39,8 @@ class AirportsPerformanceControllerTest {
     private TurnQueryService turnQueryService;
 
     @Test
-    void getAirportsPerformanceReturnsContractShape() throws Exception {
-        AirportsPerformanceResponse expected = new AirportsPerformanceResponse(
+    void getAirportListPerformanceReturnsContractShape() throws Exception {
+        AirportListPerformanceResponse expected = new AirportListPerformanceResponse(
                 "2026-08-03",
                 "2026-08-09",
                 List.of(new AirportSummaryDto(
@@ -52,7 +52,9 @@ class AirportsPerformanceControllerTest {
                         50.0,
                         List.of(new DailyPerformanceDto("2026-08-03", 2, 40.0, 50.0)))));
 
-        when(turnQueryService.getAirportsPerformance("2026-08-03", "2026-08-09")).thenReturn(expected);
+        when(turnQueryService.getAirportListPerformance(
+                LocalDate.parse("2026-08-03"),
+                LocalDate.parse("2026-08-09"))).thenReturn(expected);
 
         String body = mockMvc.perform(get("/api/airports/performance")
                         .param("from", "2026-08-03")
@@ -62,16 +64,12 @@ class AirportsPerformanceControllerTest {
                 .getResponse()
                 .getContentAsString();
 
-        AirportsPerformanceResponse actual = objectMapper.readValue(body, AirportsPerformanceResponse.class);
+        AirportListPerformanceResponse actual = objectMapper.readValue(body, AirportListPerformanceResponse.class);
         assertEquals(expected, actual);
     }
 
     @Test
-    void getAirportsPerformanceReturnsBadRequestForInvalidDate() throws Exception {
-        when(turnQueryService.getAirportsPerformance("bad", "2026-08-09"))
-                .thenThrow(new InvalidDateRangeException(
-                        "Query parameter 'from' must be a date in YYYY-MM-DD format"));
-
+    void getAirportListPerformanceReturnsBadRequestForInvalidDate() throws Exception {
         mockMvc.perform(get("/api/airports/performance")
                         .param("from", "bad")
                         .param("to", "2026-08-09"))
@@ -79,7 +77,7 @@ class AirportsPerformanceControllerTest {
     }
 
     @Test
-    void getAirportsPerformanceReturnsBadRequestWhenFromMissing() throws Exception {
+    void getAirportListPerformanceReturnsBadRequestWhenFromMissing() throws Exception {
         mockMvc.perform(get("/api/airports/performance").param("to", "2026-08-09"))
                 .andExpect(status().isBadRequest());
     }

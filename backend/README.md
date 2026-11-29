@@ -20,6 +20,9 @@ mvn spring-boot:run
 
 Server: [http://localhost:8080](http://localhost:8080)
 
+Swagger UI: [http://localhost:8080/swagger-ui.html](http://localhost:8080/swagger-ui.html)  
+OpenAPI JSON: [http://localhost:8080/v3/api-docs](http://localhost:8080/v3/api-docs)
+
 ## High-level API
 
 Base path: `/api/airports`  
@@ -29,7 +32,7 @@ Performance date filters use inclusive local dates (`YYYY-MM-DD`) on the turn’
 |--------|------|--------|-------------|
 | `GET` | `/api/airports/slas` | Implemented | All airport SLA targets |
 | `GET` | `/api/airports/performance?from=&to=` | Implemented | Turn performance summary per airport in range |
-| `GET` | `/api/airports/{airportCode}/performance?from=&to=` | Stub | Single-airport summary plus turn/operation detail |
+| `GET` | `/api/airports/{airportCode}/performance?from=&to=` | Implemented | Single-airport summary plus turn/operation detail |
 
 ### `GET /api/airports/slas`
 
@@ -80,15 +83,18 @@ curl "http://localhost:8080/api/airports/performance?from=2026-08-03&to=2026-08-
 
 ### `GET /api/airports/{airportCode}/performance?from=&to=`
 
-Same summary fields for one airport, plus `turns[]` with `operations[]` (not implemented yet — returns `501`).
+Same summary fields for one airport, plus `turns[]` with `operations[]`:
+
+```bash
+curl "http://localhost:8080/api/airports/LGW/performance?from=2026-08-03&to=2026-08-09"
+```
 
 ### Errors
 
 | Case | HTTP |
 |------|------|
 | Missing / invalid `from` or `to`, or `from` > `to` | `400` |
-| Unknown `airportCode` (airport detail) | `404` (when implemented) |
-| Unimplemented airport-detail endpoint | `501` |
+| Unknown `airportCode` | `404` |
 
 CORS allows the Vite frontend origin (`http://localhost:5173`).
 

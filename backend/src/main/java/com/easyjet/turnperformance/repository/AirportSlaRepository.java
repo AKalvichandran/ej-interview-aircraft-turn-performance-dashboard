@@ -15,7 +15,9 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Data access for airport SLA definitions (file-backed, in-memory cache).
+ * File-backed in-memory store for airport SLA definitions.
+ *
+ * <p>Loads SLAs once from markdown at startup and serves lookups from memory.
  */
 @Repository
 public class AirportSlaRepository {
@@ -43,21 +45,40 @@ public class AirportSlaRepository {
         }
     }
 
+    /**
+     * Returns all loaded airport SLAs.
+     *
+     * @return immutable list of SLA definitions
+     */
     public List<AirportSla> getAllAirportSlas() {
         return slas;
     }
 
     /**
-     * SLA lookup by airport code, e.g. LGW → 40 minutes.
+     * Returns a map of airport code to SLA for fast lookup.
+     *
+     * @return immutable map keyed by airport code
      */
     public Map<String, AirportSla> getSlasByAirportCode() {
         return slasByAirportCode;
     }
 
+    /**
+     * Finds an SLA by airport code.
+     *
+     * @param airportCode airport IATA code
+     * @return SLA if present
+     */
     public Optional<AirportSla> findByCode(String airportCode) {
         return Optional.ofNullable(slasByAirportCode.get(airportCode));
     }
 
+    /**
+     * Checks whether an airport code exists in the loaded SLA set.
+     *
+     * @param airportCode airport IATA code
+     * @return {@code true} when the airport is known
+     */
     public boolean existsByCode(String airportCode) {
         return slasByAirportCode.containsKey(airportCode);
     }

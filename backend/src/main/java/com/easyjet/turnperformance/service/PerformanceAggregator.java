@@ -14,19 +14,18 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
- * Shared KPI aggregation for multi-airport and single-airport performance views.
+ * Aggregates reconstructed turns into airport and daily performance KPIs.
  *
- * <p>Computes turn counts, average duration, SLA compliance, and daily breakdowns
- * from a list of reconstructed {@link Turn}s.
+ * <p>Used by both the list and detail performance endpoints.
  */
 @Component
 public class PerformanceAggregator {
 
     /**
-     * Groups turns by airport and summarizes each, sorted by airport code.
+     * Groups turns by airport and builds a summary for each, sorted by airport code.
      *
-     * @param turns turns across one or more airports (typically date-filtered)
-     * @return one {@link AirportPerformanceSummary} per airport present in {@code turns}
+     * @param turns turns across one or more airports
+     * @return one summary per airport present in {@code turns}
      */
     public List<AirportPerformanceSummary> summarizeByAirport(List<Turn> turns) {
         Map<String, List<Turn>> turnsByAirport = new LinkedHashMap<>();
@@ -47,11 +46,11 @@ public class PerformanceAggregator {
     }
 
     /**
-     * Summarizes performance for a single airport.
+     * Builds KPI summary and daily breakdown for a single airport.
      *
      * @param airportCode airport IATA code
-     * @param turns       turns already filtered to that airport (and date range)
-     * @return KPI summary including per-day performance; empty metrics when {@code turns} is empty
+     * @param turns       turns for that airport
+     * @return summary with zeros when {@code turns} is empty
      */
     public AirportPerformanceSummary summarizeAirport(String airportCode, List<Turn> turns) {
         int turnCount = turns.size();
@@ -76,14 +75,10 @@ public class PerformanceAggregator {
                 buildDailyPerformance(turns));
     }
 
-    /** Zeroed summary used when an airport has no turns in range. */
     private AirportPerformanceSummary emptySummary(String airportCode) {
         return new AirportPerformanceSummary(airportCode, 0, 0.0, 0, 0, 0.0, List.of());
     }
 
-    /**
-     * Builds daily KPI rows grouped by arrival date, sorted chronologically.
-     */
     private List<DailyPerformanceSummary> buildDailyPerformance(List<Turn> turns) {
         Map<LocalDate, List<Turn>> byDate = turns.stream()
                 .collect(Collectors.groupingBy(Turn::arrivalDate, LinkedHashMap::new, Collectors.toList()));
@@ -95,9 +90,6 @@ public class PerformanceAggregator {
                 .toList();
     }
 
-    /**
-     * KPI row for one calendar day: turn count, average minutes, SLA compliance %.
-     */
     private DailyPerformanceSummary toDailySummary(LocalDate date, List<Turn> dayTurns) {
         int turnCount = dayTurns.size();
         double average = dayTurns.stream().mapToLong(Turn::totalTurnMinutes).average().orElse(0.0);

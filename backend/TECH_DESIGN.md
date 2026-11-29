@@ -68,7 +68,8 @@ com.easyjet.turnperformance
 │   ├── AirportController
 │   ├── dto
 │   │   ├── AirportSlaResponse
-│   │   ├── AirportsPerformanceResponse
+│   │   ├── AirportListPerformanceResponse
+│   │   ├── AirportDetailPerformanceResponse
 │   │   ├── AirportSummaryDto
 │   │   └── DailyPerformanceDto
 │   ├── error
@@ -105,7 +106,8 @@ com.easyjet.turnperformance
 │   └── DateRangeValidator
 └── config
     ├── CorsConfig
-    └── DataPathProperties
+    ├── DataPathProperties
+    └── OpenApiConfig
 ```
 
 ---
@@ -182,8 +184,8 @@ com.easyjet.turnperformance
 | Method | Path | Service call | Status |
 |--------|------|--------------|--------|
 | `GET` | `/slas` | `SlaService.getAllAirportSlas()` | Implemented |
-| `GET` | `/performance` | `TurnQueryService.getAirportsPerformance(from, to)` | Implemented |
-| `GET` | `/{airportCode}/performance` | `TurnQueryService.getAirportPerformance(code, from, to)` | Stub (`501`) |
+| `GET` | `/performance` | `TurnQueryService.getAirportListPerformance(from, to)` | Implemented |
+| `GET` | `/{airportCode}/performance` | `TurnQueryService.getAirportDetailPerformance(code, from, to)` | Implemented |
 
 Date range rules:
 
@@ -202,8 +204,7 @@ Date range rules:
 |-----------|------|------|
 | `InvalidDateRangeException` | 400 | Malformed `from`/`to`, or `from` > `to` |
 | `MissingServletRequestParameterException` | 400 | Missing required `from`/`to` |
-| `UnsupportedOperationException` | 501 | Stub airport-detail endpoint |
-| `UnknownAirportException` (planned) | 404 | `airportCode` not in known SLA set |
+| `UnknownAirportException` | 404 | `airportCode` not in known SLA set |
 | `Exception` (fallback) | 500 | Unexpected failures |
 
 Error body:
@@ -232,7 +233,7 @@ Request (airports performance)
   DateRangeValidator validates from/to
   TurnRepository.findByArrivalDateBetween(from, to)
   PerformanceAggregator.summarizeByAirport(turns)
-  TurnQueryService maps summaries → AirportsPerformanceResponse
+  TurnQueryService maps summaries → AirportListPerformanceResponse
 ```
 
 ### Incomplete turns
@@ -281,7 +282,7 @@ Do **not** put calculation assertions only in controller tests.
 5. SLA + network DTOs / controller wiring — done  
 6. `GlobalExceptionHandler` + date validation — done  
 7. CORS — done  
-8. Airport-detail endpoint (`/{airportCode}/performance`) — **remaining**
+8. Airport-detail endpoint (`/{airportCode}/performance`) — done
 
 ---
 

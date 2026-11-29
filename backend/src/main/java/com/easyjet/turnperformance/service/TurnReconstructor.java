@@ -18,9 +18,9 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Builds complete {@link Turn} objects from raw lifecycle events.
+ * Reconstructs complete {@link Turn} aggregates from raw lifecycle events.
  *
- * <p>A turn is identified by flight number + airport + local calendar date.
+ * <p>A turn is identified by flight number, airport, and local calendar date.
  * Incomplete turns (missing arrival or departure) are skipped.
  */
 @Component
@@ -39,17 +39,11 @@ public class TurnReconstructor {
     }
 
     /**
-     * Reconstructs turns from events and attaches each airport's SLA target.
+     * Groups events into turns, attaches SLA targets, and returns complete turns only.
      *
-     * <ol>
-     *   <li>Group events by flight, airport, and date</li>
-     *   <li>Build one turn per group when arrival and departure exist</li>
-     *   <li>Sort by airport, arrival time, then flight number</li>
-     * </ol>
-     *
-     * @param events      raw turn lifecycle events
-     * @param slasByCode  airport code → SLA (used for target minutes and metSla)
-     * @return immutable list of complete turns
+     * @param events     raw turn lifecycle events
+     * @param slasByCode airport code to SLA mapping
+     * @return immutable list of complete turns, sorted by airport and arrival time
      */
     public List<Turn> reconstruct(List<TurnEvent> events, Map<String, AirportSla> slasByCode) {
         Map<TurnKey, List<TurnEvent>> grouped = new LinkedHashMap<>();
@@ -72,11 +66,6 @@ public class TurnReconstructor {
         return List.copyOf(turns);
     }
 
-    /**
-     * Builds a single turn for one flight/airport/date group.
-     *
-     * @return empty if SLA is missing, or arrival/departure is missing
-     */
     private Optional<Turn> buildTurn(TurnKey key, List<TurnEvent> events, Map<String, AirportSla> slasByCode) {
         AirportSla sla = slasByCode.get(key.airportCode());
         if (sla == null) {
@@ -108,18 +97,10 @@ public class TurnReconstructor {
                 List.copyOf(operations)));
     }
 
-    /**
-     * Finds the COMPLETED timestamp for a milestone event
-     * (aircraftArrival or aircraftDeparture).
-     */
     private Optional<LocalDateTime> findMilestone(List<TurnEvent> events, EventType type) {
         return findTimestamp(events, type, EventState.COMPLETED);
     }
 
-    /**
-     * Builds one timed operation (unload/clean/load/prep) from its STARTED and COMPLETED events.
-     * Returns empty when either is missing.
-     */
     private Optional<Operation> buildOperation(List<TurnEvent> events, EventType type) {
         Optional<LocalDateTime> startedAt = findTimestamp(events, type, EventState.STARTED);
         Optional<LocalDateTime> completedAt = findTimestamp(events, type, EventState.COMPLETED);
