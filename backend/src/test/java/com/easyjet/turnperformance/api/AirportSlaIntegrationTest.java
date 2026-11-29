@@ -22,7 +22,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @TestPropertySource(properties = {
-        "app.data.slas-path=src/test/resources/fixtures/airport-slas.md"
+        "app.data.slas-path=src/test/resources/fixtures/airport-slas.md",
+        "app.data.events-path=src/test/resources/fixtures/sample-turn-events.json"
 })
 class AirportSlaIntegrationTest {
 

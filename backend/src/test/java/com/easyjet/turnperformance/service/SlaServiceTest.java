@@ -1,10 +1,12 @@
 package com.easyjet.turnperformance.service;
 
+import com.easyjet.turnperformance.api.dto.AirportSlaResponse;
 import com.easyjet.turnperformance.domain.AirportSla;
 import com.easyjet.turnperformance.repository.AirportSlaRepository;
+import com.easyjet.turnperformance.service.mapper.AirportSlaMapper;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -20,19 +22,25 @@ class SlaServiceTest {
     @Mock
     private AirportSlaRepository airportSlaRepository;
 
-    @InjectMocks
     private SlaService slaService;
 
+    @BeforeEach
+    void setUp() {
+        slaService = new SlaService(airportSlaRepository, new AirportSlaMapper());
+    }
+
     @Test
-    void getAllReturnsAirportSlasFromRepository() {
-        List<AirportSla> expected = List.of(
+    void getAllAirportSlasMapsRepositoryResultsToDtos() {
+        when(airportSlaRepository.getAllAirportSlas()).thenReturn(List.of(
                 new AirportSla("LGW", 40),
-                new AirportSla("LTN", 35));
-        when(airportSlaRepository.getAllAirportSlas()).thenReturn(expected);
+                new AirportSla("LTN", 35)));
 
-        List<AirportSla> actual = slaService.getAll();
+        List<AirportSlaResponse> actual = slaService.getAllAirportSlas();
 
-        assertEquals(expected, actual);
+        assertEquals(List.of(
+                new AirportSlaResponse("LGW", 40),
+                new AirportSlaResponse("LTN", 35)
+        ), actual);
         verify(airportSlaRepository).getAllAirportSlas();
     }
 }

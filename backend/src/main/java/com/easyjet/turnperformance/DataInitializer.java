@@ -1,6 +1,7 @@
 package com.easyjet.turnperformance;
 
 import com.easyjet.turnperformance.repository.AirportSlaRepository;
+import com.easyjet.turnperformance.repository.TurnRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
@@ -16,14 +17,19 @@ public class DataInitializer implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(DataInitializer.class);
 
     private final AirportSlaRepository airportSlaRepository;
+    private final TurnRepository turnRepository;
 
-    public DataInitializer(AirportSlaRepository airportSlaRepository) {
+    public DataInitializer(AirportSlaRepository airportSlaRepository, TurnRepository turnRepository) {
         this.airportSlaRepository = airportSlaRepository;
+        this.turnRepository = turnRepository;
     }
 
     @Override
     public void run(ApplicationArguments args) {
         airportSlaRepository.load();
         log.info("Loaded {} airport SLAs", airportSlaRepository.getAllAirportSlas().size());
+
+        turnRepository.load();
+        log.info("Loaded {} reconstructed turns", turnRepository.getAllTurns().size());
     }
 }

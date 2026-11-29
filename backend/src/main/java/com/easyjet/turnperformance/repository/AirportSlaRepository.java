@@ -2,6 +2,7 @@ package com.easyjet.turnperformance.repository;
 
 import com.easyjet.turnperformance.config.DataPathProperties;
 import com.easyjet.turnperformance.domain.AirportSla;
+import com.easyjet.turnperformance.parser.SlaMarkdownParser;
 import org.springframework.stereotype.Repository;
 
 import java.io.IOException;
@@ -23,7 +24,7 @@ public class AirportSlaRepository {
     private final SlaMarkdownParser parser = new SlaMarkdownParser();
 
     private List<AirportSla> slas = List.of();
-    private Map<String, AirportSla> slasByCode = Map.of();
+    private Map<String, AirportSla> slasByAirportCode = Map.of();
 
     public AirportSlaRepository(DataPathProperties dataPathProperties) {
         this.dataPathProperties = dataPathProperties;
@@ -46,23 +47,27 @@ public class AirportSlaRepository {
         return slas;
     }
 
+    /**
+     * SLA lookup by airport code, e.g. LGW → 40 minutes.
+     */
+    public Map<String, AirportSla> getSlasByAirportCode() {
+        return slasByAirportCode;
+    }
+
     public Optional<AirportSla> findByCode(String airportCode) {
-        return Optional.ofNullable(slasByCode.get(airportCode));
+        return Optional.ofNullable(slasByAirportCode.get(airportCode));
     }
 
     public boolean existsByCode(String airportCode) {
-        return slasByCode.containsKey(airportCode);
+        return slasByAirportCode.containsKey(airportCode);
     }
 
-    /**
-     * Stores the SLA list and builds an airportCode → SLA index for lookups.
-     */
     private void cacheSlas(List<AirportSla> airportSlas) {
         this.slas = List.copyOf(airportSlas);
         Map<String, AirportSla> byCode = new LinkedHashMap<>();
         for (AirportSla sla : this.slas) {
             byCode.put(sla.airportCode(), sla);
         }
-        this.slasByCode = Collections.unmodifiableMap(byCode);
+        this.slasByAirportCode = Collections.unmodifiableMap(byCode);
     }
 }

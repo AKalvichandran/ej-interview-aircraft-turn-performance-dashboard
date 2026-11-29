@@ -1,4 +1,4 @@
-package com.easyjet.turnperformance.repository;
+package com.easyjet.turnperformance.parser;
 
 import com.easyjet.turnperformance.domain.AirportSla;
 import org.junit.jupiter.api.Test;

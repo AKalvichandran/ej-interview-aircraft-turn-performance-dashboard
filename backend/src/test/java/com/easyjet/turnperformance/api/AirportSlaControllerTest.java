@@ -1,8 +1,8 @@
 package com.easyjet.turnperformance.api;
 
 import com.easyjet.turnperformance.api.dto.AirportSlaResponse;
-import com.easyjet.turnperformance.domain.AirportSla;
 import com.easyjet.turnperformance.service.SlaService;
+import com.easyjet.turnperformance.service.TurnQueryService;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -30,14 +30,17 @@ class AirportSlaControllerTest {
     @MockitoBean
     private SlaService slaService;
 
+    @MockitoBean
+    private TurnQueryService turnQueryService;
+
     @Test
     void getAirportSlasReturnsContractShape() throws Exception {
-        when(slaService.getAll()).thenReturn(List.of(
-                new AirportSla("LGW", 40),
-                new AirportSla("LTN", 35),
-                new AirportSla("MAN", 42),
-                new AirportSla("BRS", 38),
-                new AirportSla("AMS", 45)));
+        when(slaService.getAllAirportSlas()).thenReturn(List.of(
+                new AirportSlaResponse("LGW", 40),
+                new AirportSlaResponse("LTN", 35),
+                new AirportSlaResponse("MAN", 42),
+                new AirportSlaResponse("BRS", 38),
+                new AirportSlaResponse("AMS", 45)));
 
         String body = mockMvc.perform(get("/api/airports/slas"))
                 .andExpect(status().isOk())
@@ -59,7 +62,7 @@ class AirportSlaControllerTest {
 
     @Test
     void getAirportSlasReturnsEmptyArrayWhenNoSlas() throws Exception {
-        when(slaService.getAll()).thenReturn(List.of());
+        when(slaService.getAllAirportSlas()).thenReturn(List.of());
 
         String body = mockMvc.perform(get("/api/airports/slas"))
                 .andExpect(status().isOk())

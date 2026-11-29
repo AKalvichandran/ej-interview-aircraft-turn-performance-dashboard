@@ -1,7 +1,9 @@
 package com.easyjet.turnperformance.api;
 
 import com.easyjet.turnperformance.api.dto.AirportSlaResponse;
+import com.easyjet.turnperformance.api.dto.AirportsPerformanceResponse;
 import com.easyjet.turnperformance.service.SlaService;
+import com.easyjet.turnperformance.service.TurnQueryService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -13,16 +15,18 @@ import java.util.List;
 
 /**
  * HTTP adapter for airport SLA and performance endpoints.
- * Delegates business work to services; no calculation here.
+ * Delegates business work to services; no calculation or mapping here.
  */
 @RestController
 @RequestMapping("/api/airports")
 public class AirportController {
 
     private final SlaService slaService;
+    private final TurnQueryService turnQueryService;
 
-    public AirportController(SlaService slaService) {
+    public AirportController(SlaService slaService, TurnQueryService turnQueryService) {
         this.slaService = slaService;
+        this.turnQueryService = turnQueryService;
     }
 
     /**
@@ -30,20 +34,17 @@ public class AirportController {
      */
     @GetMapping("/slas")
     public ResponseEntity<List<AirportSlaResponse>> getAirportSlas() {
-        List<AirportSlaResponse> body = slaService.getAll().stream()
-                .map(AirportSlaResponse::from)
-                .toList();
-        return ResponseEntity.ok(body);
+        return ResponseEntity.ok(slaService.getAllAirportSlas());
     }
 
     /**
      * GET /api/airports/performance?from=YYYY-MM-DD&to=YYYY-MM-DD
      */
     @GetMapping("/performance")
-    public ResponseEntity<?> getNetworkPerformance(
+    public ResponseEntity<AirportsPerformanceResponse> getAirportsPerformance(
             @RequestParam("from") String from,
             @RequestParam("to") String to) {
-        throw new UnsupportedOperationException("Not implemented");
+        return ResponseEntity.ok(turnQueryService.getAirportsPerformance(from, to));
     }
 
     /**

@@ -1,4 +1,4 @@
-package com.easyjet.turnperformance.repository;
+package com.easyjet.turnperformance.parser;
 
 import com.easyjet.turnperformance.domain.AirportSla;
 
@@ -9,15 +9,14 @@ import java.util.regex.Pattern;
 
 /**
  * Parses airport SLA rows from the supplied markdown table format.
- * Used only by {@link AirportSlaRepository}; not a public data-access API.
  */
-class SlaMarkdownParser {
+public class SlaMarkdownParser {
 
     private static final Pattern SLA_ROW = Pattern.compile(
             "\\|[^|]+\\|\\s*`([A-Z]{3})`\\s*\\|\\s*(\\d+)\\s+minutes\\s*\\|",
             Pattern.CASE_INSENSITIVE);
 
-    List<AirportSla> parse(String markdown) {
+    public List<AirportSla> parse(String markdown) {
         List<AirportSla> slas = new ArrayList<>();
         Matcher matcher = SLA_ROW.matcher(markdown);
         while (matcher.find()) {
