@@ -1,0 +1,29 @@
+package com.easyjet.turnperformance;
+
+import com.easyjet.turnperformance.repository.AirportSlaRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.ApplicationArguments;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.stereotype.Component;
+
+/**
+ * Loads file-backed repositories at application startup.
+ */
+@Component
+public class DataInitializer implements ApplicationRunner {
+
+    private static final Logger log = LoggerFactory.getLogger(DataInitializer.class);
+
+    private final AirportSlaRepository airportSlaRepository;
+
+    public DataInitializer(AirportSlaRepository airportSlaRepository) {
+        this.airportSlaRepository = airportSlaRepository;
+    }
+
+    @Override
+    public void run(ApplicationArguments args) {
+        airportSlaRepository.load();
+        log.info("Loaded {} airport SLAs", airportSlaRepository.getAllAirportSlas().size());
+    }
+}

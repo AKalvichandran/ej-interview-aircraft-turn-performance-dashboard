@@ -1,0 +1,54 @@
+package com.easyjet.turnperformance.api;
+
+import com.easyjet.turnperformance.api.dto.AirportSlaResponse;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * Full-stack SLA flow: DataInitializer → repository → service → controller.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@TestPropertySource(properties = {
+        "app.data.slas-path=src/test/resources/fixtures/airport-slas.md"
+})
+class AirportSlaIntegrationTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Test
+    void getAirportSlasReturnsAllFiveDefinitionsFromMarkdown() throws Exception {
+        String body = mockMvc.perform(get("/api/airports/slas"))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        List<AirportSlaResponse> actual = objectMapper.readValue(
+                body, new TypeReference<>() {});
+
+        assertEquals(List.of(
+                new AirportSlaResponse("LGW", 40),
+                new AirportSlaResponse("LTN", 35),
+                new AirportSlaResponse("MAN", 42),
+                new AirportSlaResponse("BRS", 38),
+                new AirportSlaResponse("AMS", 45)
+        ), actual);
+    }
+}

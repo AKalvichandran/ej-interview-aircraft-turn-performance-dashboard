@@ -1,5 +1,42 @@
-# Candidate backend
+# Candidate backend (Java + Spring Boot)
 
-Add your backend implementation here, or replace this directory with a structure that suits your chosen language and framework.
+Spring Boot backend for the aircraft turn performance API.
 
-The repository does not prescribe a backend stack. Keep the root [`README.md`](../README.md) up to date with the commands needed to install dependencies, run your backend and execute its tests.
+Design docs: [`REQUIREMENTS.md`](REQUIREMENTS.md), [`TECH_DESIGN.md`](TECH_DESIGN.md).
+
+## Requirements
+
+- JDK 17+
+- Maven 3.9+
+
+## Run
+
+From the `backend/` directory (so default `../data/...` paths resolve):
+
+```bash
+cd backend
+mvn spring-boot:run
+```
+
+Server: [http://localhost:8080](http://localhost:8080)
+
+### Implemented
+
+| Method | Path | Status |
+|--------|------|--------|
+| GET | `/api/airports/slas` | Implemented |
+| GET | `/api/airports/performance?from=&to=` | Stub |
+| GET | `/api/airports/{airportCode}/performance?from=&to=` | Stub |
+
+Quick check:
+
+```bash
+curl http://localhost:8080/api/airports/slas
+```
+
+## Tests
+
+```bash
+cd backend
+mvn test
+```
