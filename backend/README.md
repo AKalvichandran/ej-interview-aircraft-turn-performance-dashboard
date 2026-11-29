@@ -1,15 +1,20 @@
 # Candidate backend (Java + Spring Boot)
 
-Spring Boot 4 backend for the aircraft turn performance API.
+Java 21 + Spring Boot 4 backend for the aircraft turn performance API.
 
-Design doc: [`TECH_DESIGN.md`](TECH_DESIGN.md). Full response shapes: [`../docs/api-contract.md`](../docs/api-contract.md).
+| | |
+|--|--|
+| **Repo (solution branch)** | https://github.com/AKalvichandran/ej-interview-aircraft-turn-performance-dashboard/tree/feat/turn-performance-backend |
+| Design doc | [`TECH_DESIGN.md`](TECH_DESIGN.md) |
+| API contract | [`../docs/api-contract.md`](../docs/api-contract.md) |
 
-## Requirements
+---
 
-- JDK 21+
-- Maven 3.9+
+## Quickstart
 
-## Run
+**Prerequisites:** JDK 21+, Maven 3.9+, Node.js 22+
+
+### Backend
 
 From the `backend/` directory (so default `../data/...` paths resolve):
 
@@ -18,10 +23,113 @@ cd backend
 mvn spring-boot:run
 ```
 
-Server: [http://localhost:8080](http://localhost:8080)
+| | URL |
+|--|-----|
+| API | http://localhost:8080 |
+| Swagger UI | http://localhost:8080/swagger-ui.html |
+| OpenAPI JSON | http://localhost:8080/v3/api-docs |
 
-Swagger UI: [http://localhost:8080/swagger-ui.html](http://localhost:8080/swagger-ui.html)  
-OpenAPI JSON: [http://localhost:8080/v3/api-docs](http://localhost:8080/v3/api-docs)
+### Frontend (real API, not mocks)
+
+From the repo root:
+
+```bash
+cp .env.example .env.local
+```
+
+```dotenv
+VITE_USE_MOCK_API=false
+VITE_API_BASE_URL=http://localhost:8080
+```
+
+```bash
+npm install
+npm run dev
+```
+
+Open the Vite URL. Demo mode must be **off** so the UI calls this backend.
+
+### Tests
+
+```bash
+cd backend
+mvn test
+```
+
+---
+
+## Architecture
+
+Files are loaded once at startup; APIs only query and aggregate.
+
+```text
+React UI  --HTTP-->  AirportController
+                         |
+                    TurnQueryService / SlaService
+                         |
+              validate → repository (in-memory) → aggregate → DTO
+                         ^
+              startup: parse JSON/MD → reconstruct turns → cache
+```
+
+```text
+┌─────────────────────┐     HTTP JSON      ┌──────────────────────────────┐
+│  React dashboard    │ ─────────────────► │  Spring Boot API             │
+│  (supplied)         │                    │  /api/airports/...           │
+└─────────────────────┘                    └──────────────┬───────────────┘
+                                                          │
+                       ┌──────────────────────────────────┼────────────────┐
+                       │                                  ▼                │
+                       │  service/   query · aggregate · reconstruct       │
+                       │             calculate · map to DTOs               │
+                       │                                  │                │
+                       │                                  ▼                │
+                       │  repository/  in-memory (loaded once at startup)  │
+                       │                                  ▲                │
+                       │  parser/  turn-events.json + airport-slas.md      │
+                       │  domain/  POJOs only                              │
+                       └───────────────────────────────────────────────────┘
+```
+
+**Performance request path:**
+
+```text
+Controller → TurnQueryService → validate dates
+           → TurnRepository (cached turns)
+           → PerformanceAggregator (KPIs)
+           → PerformanceMapper → JSON DTO
+```
+
+Sequence diagrams for all three endpoints: [`TECH_DESIGN.md`](TECH_DESIGN.md).
+
+---
+
+## Design notes — what I chose, and why
+
+| What | Why |
+|------|-----|
+| **Java 21 + Spring Boot 4** | Greenfield; current LTS + latest Boot |
+| **In-memory repos** | Fixed dataset; no DB needed for the exercise |
+| **Reconstruct turns at startup** | Pay parse cost once; keep the request path simple |
+| **Shared `PerformanceAggregator`** | Same KPIs for list + detail; DRY |
+| **Thin controller + `GlobalExceptionHandler`** | HTTP mapping separate from business rules |
+| **Inclusive `LocalDate` range on arrival date** | Matches the contract; empty ranges return `200` with empty collections / zeros |
+| **Unit + MockMvc + fixture ITs** | Cover math, HTTP contract, and end-to-end |
+
+Principles: SRP, DRY, interfaces only when useful, max 4 service deps / method params, meaningful names. More detail in [`TECH_DESIGN.md`](TECH_DESIGN.md).
+
+---
+
+## What I’d improve with more time
+
+- Persist turns / real event stream instead of file + memory
+- Repository interfaces when a second implementation appears
+- Pagination on detail `turns[]`
+- CI (build + test)
+- Metrics around reconstruction and queries
+- Generalise date type-mismatch errors if more typed params are added
+
+---
 
 ## High-level API
 
@@ -306,10 +414,3 @@ curl "http://localhost:8080/api/airports/LGW/performance?from=2026-08-03&to=2026
 ---
 
 CORS allows the Vite frontend origin (`http://localhost:5173`).
-
-## Tests
-
-```bash
-cd backend
-mvn test
-```

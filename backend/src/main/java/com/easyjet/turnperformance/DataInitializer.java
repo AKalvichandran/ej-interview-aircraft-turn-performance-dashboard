@@ -26,10 +26,12 @@ public class DataInitializer implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
+        log.info("Starting in-memory data load");
         airportSlaRepository.load();
-        log.info("Loaded {} airport SLAs", airportSlaRepository.getAllAirportSlas().size());
-
         turnRepository.load();
-        log.info("Loaded {} reconstructed turns", turnRepository.getAllTurns().size());
+        log.info(
+                "Startup data ready: {} SLAs, {} turns",
+                airportSlaRepository.getAllAirportSlas().size(),
+                turnRepository.getAllTurns().size());
     }
 }

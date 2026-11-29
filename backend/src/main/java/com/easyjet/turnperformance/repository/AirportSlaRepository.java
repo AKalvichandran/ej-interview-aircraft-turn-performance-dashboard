@@ -3,6 +3,8 @@ package com.easyjet.turnperformance.repository;
 import com.easyjet.turnperformance.config.DataPathProperties;
 import com.easyjet.turnperformance.domain.AirportSla;
 import com.easyjet.turnperformance.parser.SlaMarkdownParser;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Repository;
 
 import java.io.IOException;
@@ -22,6 +24,8 @@ import java.util.Optional;
 @Repository
 public class AirportSlaRepository {
 
+    private static final Logger log = LoggerFactory.getLogger(AirportSlaRepository.class);
+
     private final DataPathProperties dataPathProperties;
     private final SlaMarkdownParser parser = new SlaMarkdownParser();
 
@@ -40,7 +44,9 @@ public class AirportSlaRepository {
         try {
             String markdown = Files.readString(path);
             cacheSlas(parser.parse(markdown));
+            log.info("Loaded {} airport SLAs from {}", slas.size(), path);
         } catch (IOException ex) {
+            log.error("Failed to read SLA file: {}", path, ex);
             throw new IllegalStateException("Failed to read SLA file: " + path, ex);
         }
     }

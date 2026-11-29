@@ -7,6 +7,8 @@ import com.easyjet.turnperformance.domain.Operation;
 import com.easyjet.turnperformance.domain.Turn;
 import com.easyjet.turnperformance.domain.TurnEvent;
 import com.easyjet.turnperformance.domain.TurnKey;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
@@ -25,6 +27,8 @@ import java.util.Optional;
  */
 @Component
 public class TurnReconstructor {
+
+    private static final Logger log = LoggerFactory.getLogger(TurnReconstructor.class);
 
     private static final List<EventType> OPERATION_ORDER = List.of(
             EventType.AIRCRAFT_UNLOADING,
@@ -56,25 +60,38 @@ public class TurnReconstructor {
         }
 
         List<Turn> turns = new ArrayList<>();
+        int skipped = 0;
         for (Map.Entry<TurnKey, List<TurnEvent>> entry : grouped.entrySet()) {
-            buildTurn(entry.getKey(), entry.getValue(), slasByCode).ifPresent(turns::add);
+            Optional<Turn> turn = buildTurn(entry.getKey(), entry.getValue(), slasByCode);
+            if (turn.isPresent()) {
+                turns.add(turn.get());
+            } else {
+                skipped++;
+            }
         }
         turns.sort(Comparator
                 .comparing(Turn::airportCode)
                 .thenComparing(Turn::arrivalDateTime)
                 .thenComparing(Turn::flightNumber));
+        log.info(
+                "Reconstructed {} complete turns from {} event groups ({} skipped)",
+                turns.size(),
+                grouped.size(),
+                skipped);
         return List.copyOf(turns);
     }
 
     private Optional<Turn> buildTurn(TurnKey key, List<TurnEvent> events, Map<String, AirportSla> slasByCode) {
         AirportSla sla = slasByCode.get(key.airportCode());
         if (sla == null) {
+            log.debug("Skipping turn {} — unknown airport SLA", key);
             return Optional.empty();
         }
 
         Optional<LocalDateTime> arrival = findMilestone(events, EventType.AIRCRAFT_ARRIVAL);
         Optional<LocalDateTime> departure = findMilestone(events, EventType.AIRCRAFT_DEPARTURE);
         if (arrival.isEmpty() || departure.isEmpty()) {
+            log.debug("Skipping incomplete turn {} — missing arrival or departure", key);
             return Optional.empty();
         }
 

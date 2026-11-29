@@ -5,6 +5,8 @@ import com.easyjet.turnperformance.domain.Turn;
 import com.easyjet.turnperformance.domain.TurnEvent;
 import com.easyjet.turnperformance.parser.TurnEventJsonParser;
 import com.easyjet.turnperformance.service.TurnReconstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Repository;
 
 import java.io.IOException;
@@ -21,6 +23,8 @@ import java.util.List;
  */
 @Repository
 public class TurnRepository {
+
+    private static final Logger log = LoggerFactory.getLogger(TurnRepository.class);
 
     private final DataPathProperties dataPathProperties;
     private final AirportSlaRepository airportSlaRepository;
@@ -48,7 +52,9 @@ public class TurnRepository {
             this.turns = turnReconstructor.reconstruct(
                     events,
                     airportSlaRepository.getSlasByAirportCode());
+            log.info("Loaded {} events from {} → {} reconstructed turns", events.size(), path, turns.size());
         } catch (IOException ex) {
+            log.error("Failed to read turn events file: {}", path, ex);
             throw new IllegalStateException("Failed to read turn events file: " + path, ex);
         }
     }

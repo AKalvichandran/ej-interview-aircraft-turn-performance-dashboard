@@ -8,6 +8,8 @@ import com.easyjet.turnperformance.domain.Turn;
 import com.easyjet.turnperformance.repository.TurnRepository;
 import com.easyjet.turnperformance.service.mapper.PerformanceMapper;
 import com.easyjet.turnperformance.validation.DateRangeValidator;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
@@ -22,6 +24,8 @@ import java.util.Locale;
  */
 @Service
 public class TurnQueryService {
+
+    private static final Logger log = LoggerFactory.getLogger(TurnQueryService.class);
 
     private final TurnRepository turnRepository;
     private final PerformanceAggregator performanceAggregator;
@@ -51,10 +55,17 @@ public class TurnQueryService {
         dateRangeValidator.validateInclusiveRange(from, to);
 
         List<Turn> turns = turnRepository.findByArrivalDateBetween(from, to);
-        return performanceMapper.toAirportListPerformanceResponse(
+        AirportListPerformanceResponse response = performanceMapper.toAirportListPerformanceResponse(
                 from,
                 to,
                 performanceAggregator.summarizeByAirport(turns));
+        log.info(
+                "Airport list performance from={} to={} turns={} airports={}",
+                from,
+                to,
+                turns.size(),
+                response.airports().size());
+        return response;
     }
 
     /**
@@ -74,12 +85,20 @@ public class TurnQueryService {
         String code = airportCode.toUpperCase(Locale.ROOT);
 
         if (!turnRepository.isKnownAirport(code)) {
+            log.warn("Rejected detail performance for unknown airport code={}", code);
             throw new UnknownAirportException("Unknown airport code: " + code);
         }
 
         List<Turn> turns = turnRepository.findByAirportCodeAndArrivalDateBetween(code, from, to);
         AirportPerformanceSummary summary = performanceAggregator.summarizeAirport(code, turns);
-
-        return performanceMapper.toAirportDetailPerformanceResponse(from, to, summary, turns);
+        AirportDetailPerformanceResponse response =
+                performanceMapper.toAirportDetailPerformanceResponse(from, to, summary, turns);
+        log.info(
+                "Airport detail performance airport={} from={} to={} turns={}",
+                code,
+                from,
+                to,
+                turns.size());
+        return response;
     }
 }
