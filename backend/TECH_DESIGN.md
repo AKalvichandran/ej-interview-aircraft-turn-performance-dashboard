@@ -1,6 +1,18 @@
 # Technical Design
 
-Java 21 + Spring Boot 4 backend for aircraft turn performance.
+How the Java 21 + Spring Boot 4 backend is structured and why.
+
+For quickstart, API request/response examples, assumptions, and future improvements, see [`README.md`](README.md).
+
+---
+
+## Project description
+
+This backend powers the supplied aircraft-turn performance dashboard. It loads turn events and airport SLA definitions from files, reconstructs complete turns in memory, calculates performance metrics, and serves them over REST.
+
+A **turn** is stand time from arrival to departure. The headline measure is total turn minutes versus the airport SLA; operations (unload, clean, load, departure prep) explain where time was spent.
+
+Product-facing API descriptions and examples: [`README.md`](README.md#high-level-api).
 
 ---
 
@@ -10,13 +22,24 @@ Java 21 + Spring Boot 4 backend for aircraft turn performance.
 |-----------|----------|
 | **SRP** | One reason to change per class. Controllers map HTTP only; services hold logic; parsers only parse. |
 | **DRY** | Shared calculation lives in one place (`TurnCalculator`, `PerformanceAggregator`). No copied KPI math. |
-| **Interfaces where useful** | Introduce an interface when there are (or will be) multiple implementations, or when tests need a clear seam. Prefer a concrete class when there is only one implementation and no mocking benefit. |
-| **Depend on abstractions at boundaries** | Controllers depend on services; services depend on repositories/parsers — not on file formats or HTTP types. |
+| **Interfaces where useful** | Prefer a concrete class for a single implementation; introduce an interface when there are multiple implementations or a clear test seam. |
+| **Depend on abstractions at boundaries** | Controllers → services → repositories/parsers — not file formats or HTTP types inside domain logic. |
 | **Domain = models only** | `domain/` holds POJOs / records / enums. No Spring beans or orchestration. |
-| **Meaningful names** | Name by role (`TurnQueryService`, `DateRangeValidator`), not by layer jargon alone. |
-| **Small surface area** | Max 4 method parameters; max 4 injected dependencies on services. Prefer a small value type when inputs grow. |
-| **Fail clearly** | Throw typed exceptions; map once in `GlobalExceptionHandler`. Controllers stay free of `try/catch` for expected errors. |
+| **Meaningful names** | Name by role (`TurnQueryService`, `DateRangeValidator`). |
+| **Small surface area** | Max 4 method parameters; max 4 injected dependencies on services. |
+| **Fail clearly** | Typed exceptions mapped once in `GlobalExceptionHandler`. |
 | **Thin controllers** | Bind params, call a service, return DTOs. |
+
+---
+
+## Design decisions
+
+| Decision | Why |
+|----------|-----|
+| **Java 21 + Spring Boot 4** | Greenfield; current LTS + latest Boot |
+| **In-memory repos, load at startup** | Fixed dataset; reconstruct once, keep request path simple |
+| **Shared `PerformanceAggregator`** | Same KPIs for list and detail endpoints |
+| **Inclusive `LocalDate` on arrival date** | Matches the API contract |
 
 ---
 
@@ -35,7 +58,7 @@ repository/  (in-memory, loaded from files at startup)
 domain/  (POJOs only)    parser/  (markdown + JSON)
 ```
 
-Data is loaded once at startup into in-memory repositories. No database for this exercise.
+Data is loaded once at startup into in-memory repositories.
 
 ---
 
@@ -54,21 +77,9 @@ com.easyjet.turnperformance
 
 ---
 
-## API
+## Request flows
 
-Base path: `/api/airports`
-
-| Method | Path | Notes |
-|--------|------|--------|
-| `GET` | `/slas` | All airport SLA targets |
-| `GET` | `/performance?from=&to=` | Summary per airport (inclusive arrival dates) |
-| `GET` | `/{airportCode}/performance?from=&to=` | One airport + turn/operation detail |
-
-`from` / `to` are required `YYYY-MM-DD`. Empty ranges return `200` with empty collections / zeros.
-
-Errors (`ApiErrorResponse`): invalid dates → `400`; unknown airport → `404`; unexpected → `500`.
-
-### Sequence: `GET /api/airports/slas`
+### `GET /api/airports/slas`
 
 ```mermaid
 sequenceDiagram
@@ -88,7 +99,7 @@ sequenceDiagram
     Controller-->>Client: 200 JSON
 ```
 
-### Sequence: `GET /api/airports/performance`
+### `GET /api/airports/performance`
 
 ```mermaid
 sequenceDiagram
@@ -114,7 +125,7 @@ sequenceDiagram
     Controller-->>Client: 200 JSON
 ```
 
-### Sequence: `GET /api/airports/{airportCode}/performance`
+### `GET /api/airports/{airportCode}/performance`
 
 ```mermaid
 sequenceDiagram
@@ -160,7 +171,7 @@ Performance request
   validate date range → query turns → aggregate KPIs → map to DTOs
 ```
 
-A turn is included only when both completed `aircraftArrival` and completed `aircraftDeparture` exist. Incomplete operations are omitted from that turn.
+Reconstruction rules and edge cases (complete turns only, overnight assumption, etc.): [`README.md` Assumptions](README.md#assumptions).
 
 ---
 
@@ -173,11 +184,3 @@ A turn is included only when both completed `aircraftArrival` and completed `air
 | Integration | Full stack with fixture files |
 
 Put calculation assertions in unit tests, not only in controllers.
-
----
-
-## Non-goals
-
-- No JPA / database
-- No security layer
-- No changes to the supplied frontend

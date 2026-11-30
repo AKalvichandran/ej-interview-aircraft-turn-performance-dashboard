@@ -12,9 +12,7 @@ Java 21 + Spring Boot 4 backend for the aircraft turn performance API.
 
 ## Quickstart
 
-**Prerequisites:** JDK 21+, Maven 3.9+, Node.js 22+
-
-### Backend
+**Prerequisites:** JDK 21+, Maven 3.9+
 
 From the `backend/` directory (so default `../data/...` paths resolve):
 
@@ -29,26 +27,6 @@ mvn spring-boot:run
 | Swagger UI | http://localhost:8080/swagger-ui.html |
 | OpenAPI JSON | http://localhost:8080/v3/api-docs |
 
-### Frontend (real API, not mocks)
-
-From the repo root:
-
-```bash
-cp .env.example .env.local
-```
-
-```dotenv
-VITE_USE_MOCK_API=false
-VITE_API_BASE_URL=http://localhost:8080
-```
-
-```bash
-npm install
-npm run dev
-```
-
-Open the Vite URL. Demo mode must be **off** so the UI calls this backend.
-
 ### Tests
 
 ```bash
@@ -56,73 +34,31 @@ cd backend
 mvn test
 ```
 
----
-
-## Architecture
-
-Files are loaded once at startup; APIs only query and aggregate.
-
-```text
-React UI  --HTTP-->  AirportController
-                         |
-                    TurnQueryService / SlaService
-                         |
-              validate → repository (in-memory) → aggregate → DTO
-                         ^
-              startup: parse JSON/MD → reconstruct turns → cache
-```
-
-```text
-┌─────────────────────┐     HTTP JSON      ┌──────────────────────────────┐
-│  React dashboard    │ ─────────────────► │  Spring Boot API             │
-│  (supplied)         │                    │  /api/airports/...           │
-└─────────────────────┘                    └──────────────┬───────────────┘
-                                                          │
-                       ┌──────────────────────────────────┼────────────────┐
-                       │                                  ▼                │
-                       │  service/   query · aggregate · reconstruct       │
-                       │             calculate · map to DTOs               │
-                       │                                  │                │
-                       │                                  ▼                │
-                       │  repository/  in-memory (loaded once at startup)  │
-                       │                                  ▲                │
-                       │  parser/  turn-events.json + airport-slas.md      │
-                       │  domain/  POJOs only                              │
-                       └───────────────────────────────────────────────────┘
-```
-
-**Performance request path:**
-
-```text
-Controller → TurnQueryService → validate dates
-           → TurnRepository (cached turns)
-           → PerformanceAggregator (KPIs)
-           → PerformanceMapper → JSON DTO
-```
-
-Sequence diagrams for all three endpoints: [`TECH_DESIGN.md`](TECH_DESIGN.md).
+Architecture, design principles, and request-flow diagrams: [`TECH_DESIGN.md`](TECH_DESIGN.md).
 
 ---
 
-## Design notes — what I chose, and why
+## Assumptions
 
-| What | Why |
-|------|-----|
-| **Java 21 + Spring Boot 4** | Greenfield; current LTS + latest Boot |
-| **In-memory repos** | Fixed dataset; no DB needed for the exercise |
-| **Reconstruct turns at startup** | Pay parse cost once; keep the request path simple |
-| **Shared `PerformanceAggregator`** | Same KPIs for list + detail; DRY |
-| **Thin controller + `GlobalExceptionHandler`** | HTTP mapping separate from business rules |
-| **Inclusive `LocalDate` range on arrival date** | Matches the contract; empty ranges return `200` with empty collections / zeros |
-| **Unit + MockMvc + fixture ITs** | Cover math, HTTP contract, and end-to-end |
-
-Principles: SRP, DRY, interfaces only when useful, max 4 service deps / method params, meaningful names. More detail in [`TECH_DESIGN.md`](TECH_DESIGN.md).
+| Assumption | Rationale |
+|------------|-----------|
+| **A turn completes on the same local calendar date as its arrival** | The event contract says `flightNumber` identifies a turn within a local calendar date. Events are grouped by `flightNumber + airportCode + event local date`. |
+| **Overnight turns (arrival day 1, departure day 2) are skipped** | Those milestones fall in different groups, so the turn looks incomplete and is not calculated. The supplied dataset has no overnight arrival→departure pairs. |
+| **Only complete turns are included** | A turn needs completed `aircraftArrival` **and** completed `aircraftDeparture`. Incomplete turns are omitted. |
+| **Incomplete operations are omitted** | An operation is included only when both `STARTED` and `COMPLETED` exist for that event type. |
+| **Turn date = arrival local date** | Date-range filters and `dailyPerformance` use the arrival date, per the API contract. |
+| **Airport identity comes from the SLA set** | Unknown airport codes on the detail API return `404`. Events for airports with no SLA are not reconstructed into turns. |
+| **Source files are immutable and local** | Data is read once at startup into memory; no database and no live event stream for this exercise. |
+| **Timestamps are airport-local** | Values are treated as local date-times with no timezone conversion. |
+| **No API security** | AuthN/AuthZ, HTTPS enforcement, and rate limiting are out of scope for this take-home; the API is open on localhost for the supplied dashboard. |
 
 ---
 
 ## What I’d improve with more time
 
+- Support overnight turns by grouping on arrival date (not each event’s own date)
 - Persist turns / real event stream instead of file + memory
+- Secure the API (authentication/authorization, HTTPS, rate limiting / CORS lockdown beyond local demo origins)
 - Repository interfaces when a second implementation appears
 - Pagination on detail `turns[]`
 - CI (build + test)
@@ -133,14 +69,30 @@ Principles: SRP, DRY, interfaces only when useful, max 4 service deps / method p
 
 ## High-level API
 
+These APIs feed the aircraft turn performance dashboard. A **turn** is the time an aircraft spends on stand — from arrival to departure. Leaders use this to compare airports, check SLA compliance, and investigate slow turns.
+
 Base path: `/api/airports`  
-Performance date filters use inclusive local dates (`YYYY-MM-DD`) on the turn’s arrival date.
+Date filters (`from` / `to`) are inclusive calendar dates based on when the aircraft **arrived**.
 
 | Method | Path | Description |
 |--------|------|-------------|
-| `GET` | `/api/airports/slas` | All airport SLA targets |
-| `GET` | `/api/airports/performance?from=&to=` | Turn performance summary per airport in range |
-| `GET` | `/api/airports/{airportCode}/performance?from=&to=` | Single-airport summary plus turn/operation detail |
+| `GET` | `/api/airports/slas` | Returns each airport’s target turn time (SLA) |
+| `GET` | `/api/airports/performance?from=&to=` | Network performance summary for all airports in a date range |
+| `GET` | `/api/airports/{airportCode}/performance?from=&to=` | One airport’s summary plus turn and operation detail |
+
+### Field details
+
+| Field | Details |
+|-------|---------|
+| `targetTurnMinutes` / `slaTargetMinutes` | Agreed maximum minutes for a turn at that airport (the SLA) |
+| `turnCount` | Number of complete turns measured |
+| `averageTurnMinutes` | Average turn length in the period |
+| `turnsMeetingSla` | Turns that finished within the SLA |
+| `turnsMissingSla` | Turns that took longer than the SLA |
+| `slaCompliancePercentage` | Percentage of turns that met the SLA (0–100) |
+| `dailyPerformance` | Same metrics broken down by day |
+| `metSla` | Whether that single turn met its airport SLA |
+| `operations` | Steps inside the turn (unload, clean, load, departure prep) and duration of each |
 
 Error body shape (all non-2xx responses):
 
@@ -156,6 +108,8 @@ Error body shape (all non-2xx responses):
 ---
 
 ### `GET /api/airports/slas`
+
+**Description:** Returns the SLA target for every airport — the maximum minutes a turn should take. The dashboard uses this to label targets and compare actual performance against the agreement.
 
 **Request**
 
@@ -181,6 +135,8 @@ curl http://localhost:8080/api/airports/slas
 ---
 
 ### `GET /api/airports/performance?from=&to=`
+
+**Description:** Network overview for a date range. Shows each airport that had turns: how many turns, average duration, and how often they met the SLA — including a day-by-day breakdown. Used for the main comparison table and summary cards.
 
 **Request**
 
@@ -273,11 +229,13 @@ curl "http://localhost:8080/api/airports/performance?from=2026-08-03&to=2026-08-
 
 ### `GET /api/airports/{airportCode}/performance?from=&to=`
 
+**Description:** Drill-down for one airport. Same summary metrics as the network view, plus every turn in the period and the operations inside each turn. Used when someone selects an airport to see why a turn was fast or slow.
+
 **Request**
 
 | Param | In | Required | Format | Notes |
 |-------|----|----------|--------|-------|
-| `airportCode` | path | yes | IATA code | Case-insensitive |
+| `airportCode` | path | yes | IATA code | Case-insensitive (e.g. `LGW`) |
 | `from` | query | yes | `YYYY-MM-DD` | Inclusive start (arrival date) |
 | `to` | query | yes | `YYYY-MM-DD` | Inclusive end (arrival date) |
 
